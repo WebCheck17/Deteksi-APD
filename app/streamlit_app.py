@@ -38,7 +38,6 @@ except ImportError:
 st.set_page_config(layout="wide", page_title="APD Monitoring Dashboard")
 
 DEFAULT_WEIGHTS = "models/best.pt"
-"
 EXPECTED = {"person", "helmet", "mask", "vest", "no_helmet", "no_mask", "no_vest"}
 VIOL = ("no_helmet", "no_mask", "no_vest")
 ASSIGN_MIN = 0.5      # kotak pelanggaran dianggap milik orang bila >= 50% luasnya ada di dalam kotak orang
