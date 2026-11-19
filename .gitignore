@@ -1,0 +1,44 @@
+# Lingkungan Virtual & IDE
+.venv/
+venv/
+.vscode/
+.agents/
+.claude/
+__pycache__/
+*.pyc
+app/
+configs/
+src/
+
+
+# Dataset & Hasil Training
+datasets/
+runs/
+hasil_cv/
+refs/
+test/
+
+# Model Bawaan di Luar Folder models/
+yolov8m.pt
+yolov8n.pt
+yolov8s.pt
+
+# File Eksperimen, Laporan & Notebook
+*.ipynb
+*.csv
+*.png
+*.txt
+!requirements.txt
+cek.py
+cek_distribusi.py
+check_labels.py
+count_images.py
+demo.py
+download_css.py
+gambar.py
+isiclass.py
+laporan_dosen.py
+preview_class.py
+probe_detect.py
+remap_labels.py
+struktur_cek.py
