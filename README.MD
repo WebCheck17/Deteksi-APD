@@ -1,9 +1,7 @@
-Berikut kode `README.md` yang dirancang dengan gaya halaman profil/landing page repositori GitHub modern (lengkap dengan *hero header* rata tengah, *badges* `shields.io`, *quick navigation*, ringkasan metrik visual, dan bagian *collapsible* `<details>`):
-
 ```markdown
 <div align="center">
 
-# 🦺 PPE Detection — Deteksi APD Berbasis YOLOv8
+# 🦺 Deteksi-APD — Deteksi APD Berbasis YOLOv8
 
 **Sistem Deteksi Multi-Kelas untuk Kepatuhan Masker, Helm, dan Rompi Keselamatan pada Sektor Konstruksi & Industri Berat**
 
@@ -48,7 +46,7 @@ Repositori ini berisi implementasi dan evaluasi deteksi objek **7 kelas** Alat P
 ## 🗂️ Struktur Repositori
 
 ```text
-.
+Deteksi-APD/
 ├── .github/                 # Konfigurasi & workflow GitHub
 ├── app/                     # Aplikasi antarmuka demo deteksi APD
 ├── configs/                 # Konfigurasi dataset (data.yaml) & parameter
@@ -86,8 +84,8 @@ Dataset menggabungkan tiga sumber publik **Roboflow Universe** (`no vest detecto
 
 ```bash
 # 1. Clone repositori
-git clone [https://github.com/WebCheck17/NAMA-REPO.git](https://github.com/WebCheck17/NAMA-REPO.git)
-cd NAMA-REPO
+git clone [https://github.com/WebCheck17/Deteksi-APD.git](https://github.com/WebCheck17/Deteksi-APD.git)
+cd Deteksi-APD
 
 # 2. Buat dan aktifkan virtual environment
 python -m venv .venv
@@ -160,9 +158,13 @@ scrcpy --no-audio --max-size=1024 --window-title=scrcpy-hp --keyboard=uhid --mou
 
 **Program Studi Teknik Informatika — Universitas Bina Sarana Informatika, Jakarta**
 
-* **Fadlan Bilali El Karim**
+* **Fadlan Bilali El Karim** (`fadlan.bilali.elkarim@gmail.com`)
 * **Finanda Maulana Ariva**
 * **Muhammad Denis Perdana**
 * **Rachmat Adi Purnama**
 * **Sujiliani Heristian**
 * **Veti Apriana**
+
+```
+
+```
