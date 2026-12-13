@@ -1,24 +1,13 @@
-```markdown
-<div align="center">
-
 # 🦺 Deteksi-APD — Deteksi APD Berbasis YOLOv8
 
 **Sistem Deteksi Multi-Kelas untuk Kepatuhan Masker, Helm, dan Rompi Keselamatan pada Sektor Konstruksi & Industri Berat**
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![YOLOv8](https://img.shields.io/badge/Ultralytics-YOLOv8m-00FFFF?style=for-the-badge&logo=yolo&logoColor=black)](https://github.com/ultralytics/ultralytics)
-[![PyTorch](https://img.shields.io/badge/PyTorch-CUDA-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Dataset](https://img.shields.io/badge/Dataset-3.280_Images_|_7_Classes-2EA44F?style=for-the-badge)](#1-dataset--pembagian-anti-leakage)
-[![Status](https://img.shields.io/badge/Stage-JATI_Paper_%2B_v3_Dev-FF6F00?style=for-the-badge)](#ringkasan-performa)
-
-[Ringkasan Performa](#-ringkasan-performa) •
-[Dataset](#-1-dataset--pembagian-anti-leakage) •
-[Instalasi](#-2-instalasi) •
-[Pelatihan & Evaluasi](#-3-pelatihan--evaluasi) •
-[Inferensi](#-4-inferensi--demo) •
-[Tim Penulis](#-tim-penulis)
-
-</div>
+[Ringkasan Performa](https://www.google.com/search?q=%23-ringkasan-performa) •
+[Dataset](https://www.google.com/search?q=%23-1-dataset--pembagian-anti-leakage) •
+[Instalasi](https://www.google.com/search?q=%23-2-instalasi) •
+[Pelatihan & Evaluasi](https://www.google.com/search?q=%23-3-pelatihan--evaluasi) •
+[Inferensi](https://www.google.com/search?q=%23-4-inferensi--demo) •
+[Tim Penulis](https://www.google.com/search?q=%23-tim-penulis)
 
 ---
 
@@ -34,7 +23,7 @@ Repositori ini berisi implementasi dan evaluasi deteksi objek **7 kelas** Alat P
 ## 📊 Ringkasan Performa
 
 | Tahap Evaluasi | Bobot / Protokol | Precision | Recall | F1-Score | mAP@0,5 | mAP@0,5:0,95 | Latensi |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | **Naskah Utama — Validasi** | 5-Fold CV (`last.pt`, 100 epoch) | 83,2 ± 1,5% | 75,8 ± 0,8% | 79,3 ± 1,1% | 81,0 ± 1,7% | 51,5 ± 1,9% | — |
 | **Naskah Utama — Data Uji** | 477 citra tetap (`last.pt`) | 78,3 ± 1,4% | 69,5 ± 1,6% | 73,6 ± 0,6% | 75,1 ± 0,9% | 47,0 ± 0,5% | — |
 | **Pengembangan (`ppe_v3`)** | Split Validasi 589 citra (`best.pt`) | **94,59%** | **89,83%** | **92,15%** | **93,61%** | **74,39%** | **20,4 ms/citra** |
@@ -84,7 +73,7 @@ Dataset menggabungkan tiga sumber publik **Roboflow Universe** (`no vest detecto
 
 ```bash
 # 1. Clone repositori
-git clone [https://github.com/WebCheck17/Deteksi-APD.git](https://github.com/WebCheck17/Deteksi-APD.git)
+git clone https://github.com/WebCheck17/Deteksi-APD.git
 cd Deteksi-APD
 
 # 2. Buat dan aktifkan virtual environment
@@ -164,7 +153,3 @@ scrcpy --no-audio --max-size=1024 --window-title=scrcpy-hp --keyboard=uhid --mou
 * **Rachmat Adi Purnama**
 * **Sujiliani Heristian**
 * **Veti Apriana**
-
-```
-
-```
