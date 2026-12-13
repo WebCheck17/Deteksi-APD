@@ -23,6 +23,9 @@ refs/
 runs/
 test/
 
+*.pt
+!models/best.pt
+
 # Bobot Model & Artefak Besar
 *.pt
 *.pth
