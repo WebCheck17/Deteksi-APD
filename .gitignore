@@ -5,30 +5,40 @@ venv/
 .agents/
 .claude/
 __pycache__/
-*.pyc
-app/
-configs/
-src/
+*.py[cod]
+.DS_Store
+Thumbs.db
 
+# File Sensitif & Log Error
+.env
+.env.*
+!.env.example
+kernel.errors.txt
 
-# Dataset & Hasil Training
+# Dataset, Hasil Evaluasi & Folder Kerja Lokal
 datasets/
-runs/
+hasil_analisis/
 hasil_cv/
 refs/
+runs/
 test/
 
-# Model Bawaan di Luar Folder models/
-yolov8m.pt
-yolov8n.pt
-yolov8s.pt
-
-# File Eksperimen, Laporan & Notebook
-*.ipynb
+# Bobot Model & Artefak Besar
+*.pt
+*.pth
+*.onnx
+*.engine
+*.safetensors
 *.csv
 *.png
 *.txt
 !requirements.txt
+!packages.txt
+
+# Skrip Eksperimen / Utilitas Lokal (hapus baris yang ingin ikut di-push)
+01_audit_dataset.py
+analisis_replikasi_dan_kesalahan.py
+audit_datasets.py
 cek.py
 cek_distribusi.py
 check_labels.py
@@ -36,8 +46,11 @@ count_images.py
 demo.py
 download_css.py
 gambar.py
+hasil5cv.py
+hitung_citra_per_kelas.py
 isiclass.py
 laporan_dosen.py
+parameter.py
 preview_class.py
 probe_detect.py
 remap_labels.py

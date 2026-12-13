@@ -42,16 +42,24 @@ from apd_logic import BASE_CONF, BASE_IOU, DEFAULT_THR, EXPECTED, VIOL, Pipeline
 
 st.set_page_config(layout="wide", page_title="APD Monitoring Dashboard")
 
-DEFAULT_WEIGHTS = "runs/runs_cv/cv_yolov8_f4/weights/last.pt"
+DEFAULT_WEIGHTS = "models/best.pt"
 HERE = Path(__file__).resolve().parent
 ROOTS = [Path.cwd(), HERE, HERE.parent]
 
 
 # ------------------------------------------------------------------- state ----
-def add_log(source: str, key, vtype: str, conf: float) -> None:
-    st.session_state.log.append({"Waktu": datetime.now().strftime("%H:%M:%S"), "Sumber": source,
-                                 "ID": key, "Pelanggaran": vtype, "Confidence": round(conf, 2)})
-    st.toast(f"{vtype} terdeteksi (ID {key})", icon="🚨")
+def add_log(source: str, key, vtype: str, conf: float, toast: bool = True) -> None:
+    st.session_state.log.append({
+        "Waktu": datetime.now().strftime("%H:%M:%S"),
+        "Sumber": source,
+        "ID": key,
+        "Pelanggaran": vtype,
+        "Confidence": round(conf, 2),
+    })
+    now = time.time()
+    if toast and now - st.session_state.get("last_toast", 0.0) > 3.0:
+        st.session_state["last_toast"] = now
+        st.toast(f"{vtype} terdeteksi (ID {key})", icon="🚨")
 
 
 def show_log(slot) -> None:
@@ -71,8 +79,17 @@ def make_kpis():
         vals = [s["workers"], s["ok"], s["no_helmet"], s["no_mask"], s["no_vest"], pct]
         for slot, lab, v in zip(slots, labels, vals):
             slot.metric(lab, v)
+
     render({"workers": 0, "ok": 0, "no_helmet": 0, "no_mask": 0, "no_vest": 0})
     return render
+
+
+def to_ui_rgb(frame_bgr: np.ndarray, max_w: int = 960) -> np.ndarray:
+    h, w = frame_bgr.shape[:2]
+    if w > max_w:
+        scale = max_w / w
+        frame_bgr = cv2.resize(frame_bgr, (max_w, int(h * scale)), interpolation=cv2.INTER_AREA)
+    return cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
 
 
 @st.cache_resource
@@ -97,12 +114,14 @@ def to_h264(src: Path, dst: Path) -> bool:
             exe = imageio_ffmpeg.get_ffmpeg_exe()
         except Exception:
             return False
-    r = subprocess.run([exe, "-y", "-i", str(src), "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-an", str(dst)],
-                       capture_output=True)
+    r = subprocess.run(
+        [exe, "-y", "-i", str(src), "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-an", str(dst)],
+        capture_output=True,
+    )
     return r.returncode == 0 and dst.exists()
 
 
-def process_video(pipe: Pipeline, src: Path, out_dir: Path, kpi, feed) -> dict:
+def process_video(pipe: Pipeline, src: Path, out_dir: Path, kpi, feed, ui_step: int = 6) -> dict:
     cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():
         raise RuntimeError("Video tidak bisa dibuka")
@@ -112,6 +131,7 @@ def process_video(pipe: Pipeline, src: Path, out_dir: Path, kpi, feed) -> dict:
     raw = out_dir / "annotated_raw.mp4"
     writer = cv2.VideoWriter(str(raw), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
     prog, i, workers = st.progress(0.0), 0, set()
+
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -120,23 +140,29 @@ def process_video(pipe: Pipeline, src: Path, out_dir: Path, kpi, feed) -> dict:
         for e in ents:
             workers.add(e["tid"] if e["tid"] is not None else f"i{i}-{e['idx']}")
         for key, vt, c in new:
-            add_log("video", key, vt, c)
+            add_log("video", key, vt, c, toast=(i % 15 == 0))
         ann = draw(frame, dets, ents)
         writer.write(ann)
-        if i % 3 == 0:
+        if i % ui_step == 0:
             kpi(stats_of(ents))
-            feed.image(cv2.cvtColor(ann, cv2.COLOR_BGR2RGB), channels="RGB", use_container_width=True)
+            feed.image(to_ui_rgb(ann), channels="RGB", use_container_width=True)
         i += 1
         prog.progress(min(1.0, i / total))
+
     cap.release()
     writer.release()
     final = out_dir / "annotated.mp4"
     playable = to_h264(raw, final)
     if not playable:
         shutil.copy2(raw, final)
-    return {"out": str(final), "playable": playable, "frames": i, "unique_workers": len(workers),
-            "violators": len({k for k, _ in pipe.stab.logged}),
-            "per_type": {v: len({k for k, t in pipe.stab.logged if t == v}) for v in VIOL}}
+    return {
+        "out": str(final),
+        "playable": playable,
+        "frames": i,
+        "unique_workers": len(workers),
+        "violators": len({k for k, _ in pipe.stab.logged}),
+        "per_type": {v: len({k for k, t in pipe.stab.logged if t == v}) for v in VIOL},
+    }
 
 
 # ------------------------------------------------------------------ webcam ----
@@ -152,9 +178,13 @@ class PPEProcessor(VideoProcessorBase):  # type: ignore[misc]
         if self.model is None:
             return frame
         if self.pipe is None:
-            self.pipe = Pipeline(self.model, self.names, self.cfg["thr"], self.cfg["imgsz"],
-                                 self.cfg["contain"], self.cfg["min_frames"])
-        self.pipe.thr, self.pipe.imgsz, self.pipe.contain_on = self.cfg["thr"], self.cfg["imgsz"], self.cfg["contain"]
+            self.pipe = Pipeline(
+                self.model, self.names, self.cfg["thr"], self.cfg["imgsz"],
+                self.cfg["contain"], self.cfg["min_frames"],
+            )
+        self.pipe.thr, self.pipe.imgsz, self.pipe.contain_on = (
+            self.cfg["thr"], self.cfg["imgsz"], self.cfg["contain"]
+        )
         self.pipe.stab.min = max(1, self.cfg["min_frames"])
         dets, ents, new = self.pipe.run(img)
         with self.lock:
@@ -175,12 +205,14 @@ def main() -> None:
         st.header("Konfigurasi")
         weights_txt = st.text_input("Path weights (.pt)", DEFAULT_WEIGHTS)
         up = st.file_uploader("...atau unggah .pt", type=["pt"])
-        imgsz = st.selectbox("Image size", [416, 512, 640, 960], index=2)
+        imgsz = st.selectbox("Image size", [416, 512, 640, 960], index=1)
         with st.expander("Ambang confidence per kelas", expanded=False):
             thr = {c: st.number_input(c, 0.05, 0.95, v, 0.01) for c, v in DEFAULT_THR.items()}
         contain = st.checkbox("Buang APD di luar kotak person (>= 40%)", value=True)
-        min_frames = st.slider("Pelanggaran dicatat setelah N frame", 1, 15, 5,
-                               help="Video dan kamera. Mengurangi alarm dari deteksi sesaat.")
+        min_frames = st.slider(
+            "Pelanggaran dicatat setelah N frame", 1, 15, 5,
+            help="Video dan kamera. Mengurangi alarm dari deteksi sesaat.",
+        )
         source = st.radio("Sumber", ["Upload Gambar", "Upload Video", "Webcam", "Kamera HP (scrcpy)"])
         if st.button("Reset log pelanggaran"):
             st.session_state.log = []
@@ -194,6 +226,7 @@ def main() -> None:
     if weights is None:
         st.error(f"Weights tidak ditemukan: {weights_txt}")
         return
+
     model = load_model(str(weights))
     names = {int(k): str(v) for k, v in model.names.items()}
     missing = EXPECTED - set(names.values())
@@ -216,15 +249,17 @@ def main() -> None:
             dets, ents, new = Pipeline(model, names, thr, imgsz, contain, 1, track=False).run(img)
             s = stats_of(ents)
             kpi(s)
-            feed.image(cv2.cvtColor(draw(img, dets, ents), cv2.COLOR_BGR2RGB), channels="RGB", use_container_width=True)
+            feed.image(to_ui_rgb(draw(img, dets, ents)), channels="RGB", use_container_width=True)
             key = (file.name, file.size, str(weights), imgsz, contain, tuple(sorted(thr.items())))
-            if st.session_state.get("image_key") != key:      # catat sekali per gambar/pengaturan
+            if st.session_state.get("image_key") != key:
                 st.session_state["image_key"] = key
                 for k, vt, c in new:
-                    add_log("gambar", k, vt, c)
+                    add_log("gambar", k, vt, c, toast=True)
             if s["bad"]:
-                st.error(f"{s['bad']} dari {s['workers']} pekerja melanggar: "
-                         + ", ".join(f"{v} x{s[v]}" for v in VIOL if s[v]))
+                st.error(
+                    f"{s['bad']} dari {s['workers']} pekerja melanggar: "
+                    + ", ".join(f"{v} x{s[v]}" for v in VIOL if s[v])
+                )
             else:
                 st.success("Tidak ada pelanggaran terdeteksi" if s["workers"] else "Tidak ada pekerja terdeteksi")
 
@@ -232,27 +267,32 @@ def main() -> None:
         file = st.file_uploader("Unggah video", type=["mp4", "avi", "mov"])
         if file:
             key = (file.name, file.size, str(weights), imgsz, contain, min_frames, tuple(sorted(thr.items())))
-            if st.session_state.get("video_key") != key:      # jangan proses ulang tiap rerun
+            if st.session_state.get("video_key") != key:
                 out_dir = Path(tempfile.mkdtemp())
                 src = out_dir / Path(file.name).name
                 src.write_bytes(file.getvalue())
                 st.session_state.log = []
                 try:
                     st.session_state["video_result"] = process_video(
-                        Pipeline(model, names, thr, imgsz, contain, min_frames), src, out_dir, kpi, feed)
+                        Pipeline(model, names, thr, imgsz, contain, min_frames), src, out_dir, kpi, feed, ui_step=6
+                    )
                 except RuntimeError as exc:
                     st.error(str(exc))
                     return
                 st.session_state["video_key"] = key
             r = st.session_state["video_result"]
             feed.empty()
-            st.success(f"Selesai: {r['frames']} frame, {r['unique_workers']} pekerja unik, "
-                       f"{r['violators']} melanggar ({', '.join(f'{v} x{n}' for v, n in r['per_type'].items())})")
+            st.success(
+                f"Selesai: {r['frames']} frame, {r['unique_workers']} pekerja unik, "
+                f"{r['violators']} melanggar ({', '.join(f'{v} x{n}' for v, n in r['per_type'].items())})"
+            )
             if r["playable"]:
                 st.video(r["out"])
             else:
-                st.warning("ffmpeg tidak ditemukan, video mungkin tidak bisa diputar di browser. "
-                           "Unduh saja, atau jalankan: pip install imageio-ffmpeg")
+                st.warning(
+                    "ffmpeg tidak ditemukan, video mungkin tidak bisa diputar di browser. "
+                    "Unduh saja, atau jalankan: pip install imageio-ffmpeg"
+                )
             st.download_button("Unduh video hasil", Path(r["out"]).read_bytes(), "annotated.mp4", "video/mp4")
 
     elif source == "Webcam":
@@ -260,10 +300,13 @@ def main() -> None:
             st.error("Paket webcam belum terpasang. Jalankan `pip install streamlit-webrtc`, lalu restart Streamlit.")
             return
         st.info("Klik START, lalu izinkan kamera. Buka lewat http://localhost:8501 (bukan lewat IP).")
-        ctx = webrtc_streamer(key="apd-webcam", video_processor_factory=PPEProcessor,
-                              media_stream_constraints={"video": {"width": {"ideal": 640}, "height": {"ideal": 480}},
-                                                        "audio": False},
-                              rtc_configuration=RTC_CONFIG, async_processing=True)
+        ctx = webrtc_streamer(
+            key="apd-webcam",
+            video_processor_factory=PPEProcessor,
+            media_stream_constraints={"video": {"width": {"ideal": 640}, "height": {"ideal": 480}}, "audio": False},
+            rtc_configuration=RTC_CONFIG,
+            async_processing=True,
+        )
         while ctx.state.playing:
             p = ctx.video_processor
             if p is not None:
@@ -274,10 +317,10 @@ def main() -> None:
                     p.events.clear()
                 kpi(s)
                 for k, vt, c in evs:
-                    add_log("webcam", k, vt, c)
+                    add_log("webcam", k, vt, c, toast=True)
                 if evs:
                     show_log(log_slot)
-            time.sleep(0.4)
+            time.sleep(0.5)
 
     else:  # Kamera HP lewat scrcpy: tangkap jendela scrcpy di layar (Windows)
         try:
@@ -288,15 +331,18 @@ def main() -> None:
             return
         try:
             import ctypes
-            ctypes.windll.shcore.SetProcessDpiAwareness(2)   # koordinat benar di layar berskala
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
-        st.info("Redmi 9C umumnya Android 10/11, jadi pakai mirror layar (mode kamera langsung scrcpy butuh Android 12). "
-                "Di terminal lain jalankan:\n\n"
-                "`scrcpy --no-audio --max-size=1024 --window-title=scrcpy-hp --window-borderless`\n\n"
-                "lalu buka aplikasi Kamera di HP. Jendela scrcpy harus terlihat penuh di layar "
-                "(tidak diminimalkan dan tidak tertutup jendela lain).")
+        st.info(
+            "Redmi 9C umumnya Android 10/11, jadi pakai mirror layar (mode kamera langsung scrcpy butuh Android 12). "
+            "Di terminal lain jalankan:\n\n"
+            "`scrcpy --no-audio --max-size=1024 --window-title=scrcpy-hp --window-borderless`\n\n"
+            "lalu buka aplikasi Kamera di HP. Jendela scrcpy harus terlihat penuh di layar "
+            "(tidak diminimalkan dan tidak tertutup jendela lain)."
+        )
         title = st.text_input("Judul jendela scrcpy", "scrcpy-hp")
+        frame_skip = st.slider("Proses tiap N frame (scrcpy)", 1, 6, 3)
         run = st.checkbox("Jalankan deteksi")
         if run:
             wins = gw.getWindowsWithTitle(title)
@@ -310,22 +356,23 @@ def main() -> None:
             pipe, n = Pipeline(model, names, thr, imgsz, contain, min_frames), 0
             region = {"left": win.left, "top": win.top, "width": win.width, "height": win.height}
             with mss.mss() as sct:
-                while True:     # berhenti sendiri saat kotak "Jalankan deteksi" dibuang (Streamlit menjalankan ulang skrip)
-                    if n % 30 == 0:                        # ikuti jendela bila dipindah
+                while True:
+                    if n % 30 == 0:
                         try:
                             region = {"left": win.left, "top": win.top, "width": win.width, "height": win.height}
                         except Exception:
                             pass
-                    frame = cv2.cvtColor(np.array(sct.grab(region)), cv2.COLOR_BGRA2BGR)
                     n += 1
+                    if n % frame_skip != 0:
+                        time.sleep(0.01)
+                        continue
+                    frame = cv2.cvtColor(np.array(sct.grab(region)), cv2.COLOR_BGRA2BGR)
                     dets, ents, new = pipe.run(frame)
                     kpi(stats_of(ents))
                     for k, vt, c in new:
-                        add_log("scrcpy", k, vt, c)
-                    if new:
-                        show_log(log_slot)
-                    feed.image(cv2.cvtColor(draw(frame, dets, ents), cv2.COLOR_BGR2RGB), channels="RGB",
-                               use_container_width=True)
+                        add_log("scrcpy", k, vt, c, toast=True)
+                    feed.image(to_ui_rgb(draw(frame, dets, ents)), channels="RGB", use_container_width=True)
+                    time.sleep(0.01)
 
     show_log(log_slot)
     if st.session_state.log:

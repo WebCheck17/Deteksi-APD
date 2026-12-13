@@ -1,0 +1,30 @@
+# Aturan APD wajib per zona. Mudah diubah tanpa menyentuh kode.
+# negative_labels memetakan kelas "wajib ada" -> kelas "pelanggaran eksplisit".
+# Jika dataset tidak punya kelas no_*, sistem tetap bekerja: item yang
+# "tidak ditemukan" pada person juga dianggap pelanggaran (missing_<item>).
+
+zones:
+  construction:
+    required: [helmet, vest, mask]
+
+# Explicit violation classes that map to a required item.
+negative_labels:
+  helmet: no_helmet
+  mask: no_mask
+  vest: no_vest
+
+# Body-region policy: which vertical third of the person bbox should
+# contain each PPE item. head = 1/3 atas, torso = 1/3 tengah, legs = 1/3 bawah.
+region_policy:
+  helmet: head
+  mask: head
+  vest: torso
+
+# IoU minimum PPE-vs-person (atau region) agar dianggap "dipakai orang ini".
+min_iou: 0.05
+
+# Alarm stability: violation must persist N consecutive frames.
+min_consecutive_frames: 5
+
+# Per-track alarm cooldown in seconds.
+cooldown_seconds: 10.0

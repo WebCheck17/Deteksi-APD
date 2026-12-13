@@ -9,9 +9,11 @@ Kamera HP lewat scrcpy (Windows):
 """
 from __future__ import annotations
 
+import asyncio
 import collections
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -24,6 +26,12 @@ import pandas as pd
 import streamlit as st
 from ultralytics import YOLO
 import yaml
+
+if sys.platform.startswith("win"):
+    try:
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    except Exception:
+        pass
 
 try:
     import av
@@ -249,7 +257,7 @@ VIOL_BADGE = {
 }
 
 
-def add_log(source: str, key, vtype: str, conf: float) -> None:
+def add_log(source: str, key, vtype: str, conf: float, notify: bool = True) -> None:
     st.session_state.log.append({
         "Waktu": datetime.now().strftime("%H:%M:%S"),
         "Sumber": source.upper(),
@@ -257,7 +265,8 @@ def add_log(source: str, key, vtype: str, conf: float) -> None:
         "Pelanggaran": VIOL_BADGE.get(vtype, vtype),
         "Confidence": round(conf, 2),
     })
-    st.toast(f"{VIOL_BADGE.get(vtype, vtype)} terdeteksi (ID {key})", icon="🚨")
+    if notify:
+        st.toast(f"{VIOL_BADGE.get(vtype, vtype)} terdeteksi (ID {key})", icon="🚨")
 
 
 def show_log(slot) -> None:
@@ -360,7 +369,7 @@ def to_h264(src: Path, dst: Path) -> bool:
     return r.returncode == 0 and dst.exists()
 
 
-def process_video(model, names, src: Path, out_dir: Path, conf, iou, imgsz, min_frames, kpi, feed, log_slot) -> dict:
+def process_video(model, names, src: Path, out_dir: Path, conf, iou, imgsz, min_frames, kpi, feed) -> dict:
     cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():
         raise RuntimeError("Video tidak bisa dibuka")
@@ -384,9 +393,7 @@ def process_video(model, names, src: Path, out_dir: Path, conf, iou, imgsz, min_
             workers.add(e["tid"] if e["tid"] is not None else f"i{i}-{e['idx']}")
         new_viols = stab.update(ents)
         for key, vt, c in new_viols:
-            add_log("video", key, vt, c)
-        if new_viols:
-            show_log(log_slot)
+            add_log("video", key, vt, c, notify=False)
         ann = draw(frame, dets, ents)
         writer.write(ann)
         if i % 3 == 0:
@@ -538,7 +545,7 @@ def main() -> None:
         st.markdown(f'<div class="panel-title">📹 Pemantauan Visual — {source}</div>', unsafe_allow_html=True)
 
         if source == "Upload Gambar":
-            file = st.file_uploader("Unggah foto area kerja (JPG/PNG)", type=["jpg", "jpeg", "png"])
+            file = st.file_uploader("Unggah foto area kerja [JPG - JPEG - PNG - WEBP]", type=["jpg", "jpeg", "png", "webp"])
             feed = st.empty()
             if file:
                 img = cv2.imdecode(np.frombuffer(file.getvalue(), dtype="uint8"), cv2.IMREAD_COLOR)
@@ -591,7 +598,7 @@ def main() -> None:
                     st.session_state.log = []
                     try:
                         st.session_state["video_result"] = process_video(
-                            model, names, src, out_dir, conf, iou, imgsz, min_frames, kpi, feed, log_slot
+                            model, names, src, out_dir, conf, iou, imgsz, min_frames, kpi, feed
                         )
                     except RuntimeError as exc:
                         st.error(str(exc))
@@ -641,7 +648,7 @@ def main() -> None:
                             p.events.clear()
                         kpi(s)
                         for k, vt, c in evs:
-                            add_log("webcam", k, vt, c)
+                            add_log("webcam", k, vt, c, notify=False)
                         if evs:
                             show_log(log_slot)
                     time.sleep(0.4)
@@ -688,37 +695,45 @@ def main() -> None:
                     else:
                         stab, n = Stabilizer(min_frames), 0
                         region = {"left": win.left, "top": win.top, "width": win.width, "height": win.height}
-                        with mss.mss() as sct:
-                            while True:
-                                if n % 30 == 0:
-                                    try:
-                                        region = {
-                                            "left": win.left,
-                                            "top": win.top,
-                                            "width": win.width,
-                                            "height": win.height,
-                                        }
-                                    except Exception:
-                                        pass
-                                frame = cv2.cvtColor(np.array(sct.grab(region)), cv2.COLOR_BGRA2BGR)
-                                res = model.track(
-                                    frame, conf=conf, iou=iou, imgsz=imgsz,
-                                    persist=n > 0, tracker="bytetrack.yaml", verbose=False
-                                )[0]
-                                n += 1
-                                dets = parse(res, names)
-                                ents = analyze(dets)
-                                kpi(stats_of(ents))
-                                new = stab.update(ents)
-                                for k, vt, c in new:
-                                    add_log("scrcpy", k, vt, c)
-                                if new:
-                                    show_log(log_slot)
-                                feed.image(
-                                    cv2.cvtColor(draw(frame, dets, ents), cv2.COLOR_BGR2RGB),
-                                    channels="RGB",
-                                    use_container_width=True,
-                                )
+                        try:
+                            with mss.mss() as sct:
+                                while True:
+                                    if n % 30 == 0:
+                                        try:
+                                            if win.isMinimized or win.width <= 0 or win.height <= 0:
+                                                break
+                                            region = {
+                                                "left": win.left,
+                                                "top": win.top,
+                                                "width": win.width,
+                                                "height": win.height,
+                                            }
+                                        except Exception:
+                                            break
+                                    raw_grab = np.array(sct.grab(region))
+                                    if raw_grab.size == 0:
+                                        break
+                                    frame = cv2.cvtColor(raw_grab, cv2.COLOR_BGRA2BGR)
+                                    res = model.track(
+                                        frame, conf=conf, iou=iou, imgsz=imgsz,
+                                        persist=n > 0, tracker="bytetrack.yaml", verbose=False
+                                    )[0]
+                                    n += 1
+                                    dets = parse(res, names)
+                                    ents = analyze(dets)
+                                    new = stab.update(ents)
+                                    for k, vt, c in new:
+                                        add_log("scrcpy", k, vt, c, notify=False)
+                                    if n % 2 == 0:
+                                        kpi(stats_of(ents))
+                                        feed.image(
+                                            cv2.cvtColor(draw(frame, dets, ents), cv2.COLOR_BGR2RGB),
+                                            channels="RGB",
+                                            use_container_width=True,
+                                        )
+                                    time.sleep(0.01)
+                        except (ConnectionResetError, BrokenPipeError):
+                            pass
             else:
                 feed.container(border=True).markdown(
                     "<div style='text-align:center; padding: 4rem 1rem; color:#94a3b8;'>"

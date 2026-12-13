@@ -1,207 +1,168 @@
-# 🦺 PPE Detection — Deteksi APD Real-Time dengan YOLOv8
+Berikut kode `README.md` yang dirancang dengan gaya halaman profil/landing page repositori GitHub modern (lengkap dengan *hero header* rata tengah, *badges* `shields.io`, *quick navigation*, ringkasan metrik visual, dan bagian *collapsible* `<details>`):
 
-Deteksi helm, masker, rompi safety, sarung tangan, dan kacamata pelindung secara
-real-time, lengkap dengan logika pelanggaran per-orang (bukan per-box),
-stabilisasi alarm (consecutive frames + cooldown per track), logging CSV,
-dan opsi notifikasi Telegram.
+```markdown
+<div align="center">
 
-## Struktur Proyek
+# 🦺 PPE Detection — Deteksi APD Berbasis YOLOv8
+
+**Sistem Deteksi Multi-Kelas untuk Kepatuhan Masker, Helm, dan Rompi Keselamatan pada Sektor Konstruksi & Industri Berat**
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![YOLOv8](https://img.shields.io/badge/Ultralytics-YOLOv8m-00FFFF?style=for-the-badge&logo=yolo&logoColor=black)](https://github.com/ultralytics/ultralytics)
+[![PyTorch](https://img.shields.io/badge/PyTorch-CUDA-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Dataset](https://img.shields.io/badge/Dataset-3.280_Images_|_7_Classes-2EA44F?style=for-the-badge)](#1-dataset--pembagian-anti-leakage)
+[![Status](https://img.shields.io/badge/Stage-JATI_Paper_%2B_v3_Dev-FF6F00?style=for-the-badge)](#ringkasan-performa)
+
+[Ringkasan Performa](#-ringkasan-performa) •
+[Dataset](#-1-dataset--pembagian-anti-leakage) •
+[Instalasi](#-2-instalasi) •
+[Pelatihan & Evaluasi](#-3-pelatihan--evaluasi) •
+[Inferensi](#-4-inferensi--demo) •
+[Tim Penulis](#-tim-penulis)
+
+</div>
+
+---
+
+## 📌 Gambaran Umum
+
+Repositori ini berisi implementasi dan evaluasi deteksi objek **7 kelas** Alat Pelindung Diri (APD) dalam satu arsitektur **YOLOv8m** (`person`, `helmet`, `mask`, `vest`, `no_helmet`, `no_mask`, `no_vest`), mencakup:
+
+1. **Protokol Naskah Utama (JATI):** Evaluasi 5-fold *cross-validation* dan *hold-out test set* dengan pembagian data *leak-free* berbasis kelompok foto, pembandingan deskriptif terhadap `YOLOv5u`, serta analisis kesalahan (*False Negative*).
+2. **Pengembangan Lanjutan (`yolov8m_ppe_v3`):** Evaluasi *checkpoint* terbaik (`best.pt`), pengukuran kecepatan inferensi *real-time*, dan diagnostik kesalahan (`TP` / `FP` / `FN`) per kelas.
+
+---
+
+## 📊 Ringkasan Performa
+
+| Tahap Evaluasi | Bobot / Protokol | Precision | Recall | F1-Score | mAP@0,5 | mAP@0,5:0,95 | Latensi |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Naskah Utama — Validasi** | 5-Fold CV (`last.pt`, 100 epoch) | 83,2 ± 1,5% | 75,8 ± 0,8% | 79,3 ± 1,1% | 81,0 ± 1,7% | 51,5 ± 1,9% | — |
+| **Naskah Utama — Data Uji** | 477 citra tetap (`last.pt`) | 78,3 ± 1,4% | 69,5 ± 1,6% | 73,6 ± 0,6% | 75,1 ± 0,9% | 47,0 ± 0,5% | — |
+| **Pengembangan (`ppe_v3`)** | Split Validasi 589 citra (`best.pt`) | **94,59%** | **89,83%** | **92,15%** | **93,61%** | **74,39%** | **20,4 ms/citra** |
+
+> **Catatan Metodologis:** Naskah utama menggunakan rata-rata 5 lipatan dari bobot *epoch* terakhir (`conf=0,001`, NMS `IoU=0,7`), sedangkan iterasi `yolov8m_ppe_v3` mengevaluasi *checkpoint* `best.pt` pada split validasi `589` citra (`2.789` instans *ground truth*, `imgsz=640`, Tesla T4).
+
+---
+
+## 🗂️ Struktur Repositori
+
+```text
+.
+├── .github/                 # Konfigurasi & workflow GitHub
+├── app/                     # Aplikasi antarmuka demo deteksi APD
+├── configs/                 # Konfigurasi dataset (data.yaml) & parameter
+├── src/                     # Modul utama pipeline (pelatihan, evaluasi, utilitas)
+├── models/                  # Direktori penyimpanan bobot lokal (bobot .pt dikecualikan)
+├── requirements.txt         # Daftar dependensi Python
+├── packages.txt             # Dependensi sistem (opsional untuk deployment)
+└── README.md                # Dokumentasi utama proyek
 
 ```
-ppe-detection/
-├── configs/
-│   ├── data.yaml            # kelas & path dataset
-│   └── zones.yaml           # aturan APD wajib per zona
-├── datasets/
-│   ├── raw/                 # dataset hasil download (images/ + labels/)
-│   └── ppe/                 # output split train/val/test
-├── src/
-│   ├── prepare_dataset.py
-│   ├── train.py
-│   ├── evaluate.py
-│   ├── predict.py
-│   ├── violation_logic.py
-│   └── export_model.py
-├── app/streamlit_app.py
-├── tests/test_violation_logic.py
-├── runs/                    # output training & prediksi
-├── requirements.txt
-└── README.md
-```
 
-## Instalasi
+---
+
+## 🧩 1. Dataset & Pembagian Anti-Leakage
+
+Dataset menggabungkan tiga sumber publik **Roboflow Universe** (`no vest detector`, `construction site safety moniter`, dan `helmet mask detection final`) dengan total **3.280 citra** dan **19.633 anotasi** pada **7 kelas**.
+
+| ID | Kelas | Kategori | Jumlah Anotasi | Citra Memuat Kelas | AP@0,5 Uji (JATI) | AP@0,5 (`ppe_v3`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0` | `person` | Subjek Pekerja | 6.471 | 2.744 | 90,0% | 97,9% |
+| `1` | `helmet` | Kepatuhan APD | 2.798 | 1.606 | 80,3% | 95,4% |
+| `2` | `mask` | Kepatuhan APD | 3.392 | 1.093 | 88,3% | 95,8% |
+| `3` | `vest` | Kepatuhan APD | 1.821 | 1.431 | 77,7% | 97,2% |
+| `4` | `no_helmet` | Pelanggaran | 3.490 | 1.062 | 80,6% | 95,4% |
+| `5` | `no_mask` | Pelanggaran | 972 | 462 | 34,8% | 74,3% |
+| `6` | `no_vest` | Pelanggaran | 689 | 289 | 73,7% | 99,2% |
+
+* **Pelengkapan Anotasi `person`:** Karena dataset sumber tidak melabeli `person`, label dilengkapi otomatis menggunakan `YOLOv8m` pralatih COCO (`conf = 0,4`, NMS `IoU = 0,7`) lalu diaudit ulang (`6.471` kotak dipertahankan dari `7.344` deteksi awal).
+* **Pembagian Tanpa Kebocoran (*Leak-Free*):** Citra dikelompokkan berdasarkan nama dasar sebelum penanda `.rf.` (`2.517` kelompok awal) dan digabung menggunakan *image hash* jarak `<= 3` menjadi **`2.175` kelompok unik**, lalu dipartisi menjadi **477 citra uji tetap** (`15%`) dan **2.803 citra** (`85%`) untuk **5-fold cross-validation** dengan irisan kelompok antar-subset bernilai nol.
+* **Catatan Hitungan Citra:** Satu citra dapat memuat lebih dari satu kelas/objek secara bersamaan sehingga kolom *"Citra Memuat Kelas"* bersifat tumpang tindih dan tidak dijumlahkan langsung ke total `3.280` citra (`3.267` citra memiliki minimal 1 anotasi dan `13` citra merupakan latar kosong).
+
+---
+
+## ⚙️ 2. Instalasi
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+# 1. Clone repositori
+git clone [https://github.com/WebCheck17/NAMA-REPO.git](https://github.com/WebCheck17/NAMA-REPO.git)
+cd NAMA-REPO
+
+# 2. Buat dan aktifkan virtual environment
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# Linux / macOS:
+source .venv/bin/activate
+
+# 3. Instal dependensi
 pip install -r requirements.txt
-# Verifikasi GPU (opsional):
-python -c "import torch; print(torch.cuda.is_available())"
+
+# 4. Verifikasi dukungan GPU CUDA (opsional)
+python -c "import torch; print('CUDA tersedia:', torch.cuda.is_available())"
+
 ```
 
-## Tahap 1 — Dataset
+---
 
-**Sumber rekomendasi:**
-- Roboflow Universe: cari "PPE Detection", "Construction Safety", "Safety Vest Detection".
-- Kaggle: *Construction Site Safety Image Dataset* (berisi helmet/no_helmet/vest/no_vest/person).
-- Untuk `mask/no_mask`: dataset publik seperti **Mask Wearing Dataset** (Kaggle/Roboflow).
-- Untuk `gloves`/`goggles`: label sendiri (sering tidak tersedia publik).
+## 🚀 3. Pelatihan & Evaluasi
 
-**Menggabungkan & me-remap label dari beberapa dataset:**
-1. Unduh tiap dataset dalam format YOLO, taruh di folder terpisah.
-2. Samakan urutan kelas ke skema 0–8 kita, lalu remap class id lama → baru.
-   Contoh (script kecil, jalankan sekali):
+### Konfigurasi Pelatihan Utama
 
-```python
-# remap.py — ubah class id dataset luar ke skema kita
-mapping = {0: 1, 1: 2, 2: 5, 3: 6, 4: 0}  # mis. helmet,no_helmet,vest,no_vest,person -&gt; id baru
-from pathlib import Path
-for lbl in Path("datasets/raw/labels").glob("*.txt"):
-    out = []
-    for line in lbl.read_text().splitlines():
-        c, *rest = line.split()
-        if int(c) in mapping:
-            out.append(f"{mapping[int(c)]} {' '.join(rest)}")
-    lbl.write_text("\n".join(out))
-```
-
-3. Gabungkan semua `images/` dan `labels/` ke `datasets/raw/`, jalankan prepare.
-
-**Download via API (Roboflow):**
-```bash
-export ROBOFLOW_API_KEY=xxxxxxxx
-python src/prepare_dataset.py --download-roboflow \
-    --workspace &lt;workspace&gt; --project &lt;project&gt; --version 1 \
-    --dataset-dir datasets/raw
-```
-
-**Validasi + split 70/20/10:**
-```bash
-python src/prepare_dataset.py --dataset-dir datasets/raw --out-dir datasets/ppe --seed 42
-```
-
-**Pelabelan sendiri** (untuk kelas yang kurang):
-- **Roboflow Annotate** (paling praktis, ekspor otomatis ke YOLO)
-- **CVAT** (self-hosted, bagus untuk tim)
-- **LabelImg** (offline, format YOLO langsung)
-
-**Aturan kualitas data:**
-- Minimal 300–500 gambar per kelas; kelas pelanggaran (no_*) jangan sampai under-represented.
-- Variasi: pencahayaan (siang/malam/lampu sorot), sudut (atas, samping, depan), jarak (close-up → jauh seperti CCTV), latar belakang.
-- Hindari label yang saling tumpang tindih berlebihan; pastikan bbox ketat.
-- Untuk CCTV: sertakan gambar blur/noise/resize kecil — disesuaikan lewat augmentasi.
-
-**Augmentasi** (sudah tertanam di Ultralytics, dikontrol via hyperparameter):
-mosaic, mixup ringan, HSV shift, flip horizontal, scale, blur/noise. Contoh override:
-```bash
-python src/train.py ... --extra-args mosaic=1.0 mixup=0.1 hsv_h=0.015 blur=0.1
-# atau edit langsung di train_args dict pada train.py
-```
-
-## Tahap 2 — Training
+* **Arsitektur:** `YOLOv8m` (bobot awal COCO), `imgsz=640`, `batch=16`, `epochs=100`, `seed=42`
+* **Optimizer:** SGD (`lr0=0,01`, *linear decay* ke `0,01×`, `momentum=0,937`, `weight_decay=0,0005`, *warm-up* `3` epoch, AMP)
+* **Lingkungan:** Google Colab GPU Tesla T4 (`Ultralytics 8.3.40`)
 
 ```bash
-# Training standar
-python src/train.py --model yolov8s --epochs 100 --imgsz 640 --batch 16 --device 0
+# Melatih model YOLOv8m
+yolo detect train data=configs/data.yaml model=yolov8m.pt epochs=100 imgsz=640 batch=16 seed=42
 
-# Dataset kecil -&gt; transfer learning (freeze backbone) + focal loss + oversampling
-python src/train.py --model yolov8s --freeze-backbone --fl-gamma 1.5 --oversample-min 100
+# Mengevaluasi bobot terbaik pada data validasi/uji
+yolo detect val data=configs/data.yaml model=runs/detect/train/weights/best.pt imgsz=640
 
-# Resume setelah interupsi
-python src/train.py --model yolov8s --resume
 ```
 
-Output: `runs/detect/train/weights/best.pt` dan `last.pt`, plus plot kurva (loss, PR, confusion matrix) di folder run.
+---
 
-**Class imbalance** ditangani tiga lapis: (1) `--oversample-min` menduplikasi gambar berisi kelas langka, (2) `--fl-gamma` mengaktifkan focal loss, (3) augmentasi mosaic menambah variasi kelas minoritas. Alasannya: kelas `no_helmet`/`no_mask` justru paling kritis — false negative berbahaya, false alarm tinggal di-filter cooldown.
-
-## Tahap 3 — Evaluasi
+## 🎥 4. Inferensi & Demo
 
 ```bash
-python src/evaluate.py --weights runs/detect/train/weights/best.pt --conf 0.25
+# Prediksi pada folder gambar
+yolo detect predict model=runs/detect/train/weights/best.pt source=path/to/images imgsz=640 conf=0.25 save=True
+
+# Prediksi real-time melalui webcam
+yolo detect predict model=runs/detect/train/weights/best.pt source=0 imgsz=640 conf=0.25 show=True
+
+# Menjalankan aplikasi demo antarmuka web (sesuaikan nama file di folder app/)
+streamlit run app/app.py
+
 ```
-Menghasilkan `runs/evaluate/evaluation_report.json` berisi P/R/mAP50/mAP50-95 per kelas,
-confusion matrix kustom, dan peringkat false positive / false negative terbesar.
-
-**Target:** mAP@0.5 ≥ 0.85 **dan** recall `no_helmet`, `no_mask` ≥ 0.85.
-
-## Tahap 4 — Inferensi
 
 ```bash
-# Webcam
-python src/predict.py --source 0 --weights runs/detect/train/weights/best.pt --show
-# Video
-python src/predict.py --source cctv.mp4 --weights runs/detect/train/weights/best.pt --save
-# Folder gambar
-python src/predict.py --source datasets/ppe/test/images --weights best.pt --save
-# RTSP (CCTV IP)
-python src/predict.py --source rtsp://admin:password@192.168.1.10:554/stream --save
-```
-Warna: 🟩 hijau = person patuh, 🟥 merah = person melanggar, 🟧 oranye = item APD.
-FPS real-time di pojok kiri atas. Log pelanggaran: `runs/predict/violations.csv`.
-
-## Tahap 5 — Logika Pelanggaran
-
-Semua aturan di `configs/zones.yaml`:
-- **Spatial check**: helm/masker/kacamata wajib di 1/3 atas bbox person (kepala); rompi di 1/3 tengah; sarung tangan di 1/3 bawah. Titik pusat di dalam region **atau** IoU ≥ `min_iou`.
-- **Explicit violation** (`no_helmet`) langsung dianggap langgar; item yang tidak ditemukan sama sekali → `missing_&lt;item&gt;`.
-- **ByteTrack** (`model.track`) → satu orang satu track ID → alarm tidak berulang; cooldown 10 detik/track.
-- **Stabilisasi**: pelanggaran harus aktif 5 frame berturut-turut sebelum alarm.
-
-**Telegram opsional** — di `predict.py` ganti:
-```python
-notifier = TelegramNotifier(token="123456:ABC...", chat_id="-100xxxxxxxx", enabled=True)
-```
-
-## Tahap 6 — Demo App
-
-```bash
-streamlit run app/streamlit_app.py
-```
-Upload gambar/video, atur confidence/IoU lewat slider, lihat jumlah orang & pelanggaran,
-tabel log, dan tombol unduh hasil video/CSV.
-
-## Tahap 7 — Ekspor & Optimasi
-
-```bash
-python src/export_model.py --weights runs/detect/train/weights/best.pt --format onnx --benchmark
-python src/export_model.py --weights best.pt --format engine   # TensorRT FP16 (butuh GPU NVIDIA)
-python src/export_model.py --weights best.pt --format tflite   # INT8, untuk mobile/edge
-```
-
-| Target | Model | Catatan |
-|---|---|---|
-| Raspberry Pi 5 / Jetson Nano | yolov8n + INT8 TFLite/TensorRT | ekspektasi 3–10 FPS |
-| Jetson Orin / PC edge GPU | yolov8s + TensorRT FP16 | 20–40 FPS |
-| Server GPU | yolov8s / yolov8m | akurasi vs latensi bebas |
-
-## Troubleshooting Umum
-
-| Gejala | Penyebab umum | Solusi |
-|---|---|---|
-| `CUDA out of memory` | batch/imgsz terlalu besar | turunkan `--batch 8` / `--imgsz 512`, atau `--device cpu` |
-| mAP rendah (&lt;0.7) | data kurang/label jelek/klas imbalance | tambah data per kelas (target 300–500+), cek label, `--fl-gamma 1.5 --oversample-min 100` |
-| Objek kecil terlewat | resolusi inference terlalu rendah | naikkan `--imgsz 960` (train & predict), atau saat train set `mosaic` + `scale` lebih agresif |
-| Banyak false positive `no_helmet` | helmet kecil/blur terdeteksi sebagai no_helmet | naikkan `--conf`, perbanyak data helmet dari sudut CCTV/jarak jauh |
-| Webcam tidak terbuka | index salah / permission | coba `--source 1`, cek `ls /dev/video*`, beri izin kamera |
-| FPS rendah di CPU | wajar untuk yolov8s/m | pakai yolov8n, ekspor ONNX, atau `--device 0` |
-| Recall no_helmet rendah | kelas pelanggaran minoritas | oversampling, tambah foto orang tanpa helm dari berbagai sudut, turunkan conf threshold prediksi |
-| RTSP putus-putus | bandwidth LAN | turunkan resolusi stream CCTV, atau gunakan `ffmpeg` re-encode dulu |
-
-## Tabel Tuning (jika hasil kurang baik)
-
-| Masalah | Langkah 1 | Langkah 2 | Langkah 3 |
-|---|---|---|---|
-| mAP@0.5 &lt; 0.85 | +data (300–500/kelas) | ganti yolov8n → yolov8s/m | imgsz 640 → 960 |
-| Recall no_* rendah | oversample kelas langka | tambah gambar pelanggaran eksplisit | fl_gamma 1.5, turunkan conf ke 0.3 |
-| Banyak false alarm | naikkan conf 0.4 → 0.5 | naikkan min_consecutive_frames ke 8–10 | perbaiki label FP di data |
-| Objek kecil terlewat | imgsz 960 saat predict | train dengan scale augmentation lebih tinggi | pertimbangkan yolov8m/SAHI tiling |
-| Latensi tinggi | yolov8n | ekspor ONNX/TensorRT | turunkan imgsz ke 416/512 |
-
-## Testing
-
-```bash
-pytest tests/ -v
-```
-
-## Cam SCRCPY
 scrcpy --no-audio --max-size=1024 --window-title=scrcpy-hp --keyboard=uhid --mouse=uhid
+
+```
+
+---
+
+## 🛠️ Troubleshooting Singkat
+
+| Kendala | Penyebab Umum | Solusi |
+| --- | --- | --- |
+| `CUDA out of memory` | Ukuran `batch` atau `imgsz` melebihi kapasitas VRAM | Turunkan `batch=8` atau `imgsz=512`, atau jalankan di CPU |
+| `no_mask` sering terlewat | Sampel `no_mask` relatif sedikit (`972` anotasi) & ukuran wajah kecil | Tambah variasi data `no_mask` dan turunkan ambang `conf` khusus kelas minoritas |
+| FPS rendah saat demo | Inferensi berjalan di CPU tanpa akselerasi GPU | Gunakan `YOLOv8n`/`YOLOv8s` atau ekspor model ke format `ONNX` / `TensorRT` |
+
+---
+
+## 👥 Tim Penulis
+
+**Program Studi Teknik Informatika — Universitas Bina Sarana Informatika, Jakarta**
+
+* **Fadlan Bilali El Karim**
+* **Finanda Maulana Ariva**
+* **Muhammad Denis Perdana**
+* **Rachmat Adi Purnama**
+* **Sujiliani Heristian**
+* **Veti Apriana**

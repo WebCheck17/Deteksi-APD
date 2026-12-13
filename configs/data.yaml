@@ -1,0 +1,13 @@
+# configs/data.yaml
+path: C:/Semester-5/APD-YOLOv8/datasets/ppe_v3   # absolute path; use forward slashes on Windows
+train: train/images
+val: val/images
+test: test/images
+names:
+  0: person
+  1: helmet
+  2: mask
+  3: vest
+  4: no_helmet
+  5: no_mask
+  6: no_vest

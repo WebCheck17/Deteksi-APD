@@ -1,0 +1,18 @@
+target: [person, helmet, mask, vest, no_helmet, no_mask, no_vest]
+
+sources:
+  - tag: base
+    path: datasets/merged_p
+    map:
+      person: person
+      helmet: helmet
+      mask: mask
+      vest: vest
+      no_helmet: no_helmet
+      no_mask: no_mask
+      no_vest: no_vest
+
+  - tag: novest
+    path: datasets/src_csite
+    map:
+      no-vest: no_vest

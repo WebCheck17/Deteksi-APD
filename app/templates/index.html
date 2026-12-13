@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APD Safety Monitor</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --ink: #111827;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #111827;
+    --accent-ink: #ffffff;
+    --ok: #15803d;
+    --bad: #b91c1c;
+    --bad-bg: #fef2f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0f17;
+      --surface: #111827;
+      --ink: #f3f4f6;
+      --muted: #9ca3af;
+      --line: #1f2937;
+      --accent: #f3f4f6;
+      --accent-ink: #111827;
+      --ok: #4ade80;
+      --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 28px 20px 56px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .title-group h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .title-group p {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  select, button, label.btn-file {
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button, label.btn-file {
+    cursor: pointer;
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover:not(:disabled), label.btn-file:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+  }
+  .divider {
+    width: 1px;
+    height: 22px;
+    background: var(--line);
+    margin: 0 2px;
+  }
+  .status-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .dot.live { background: var(--ok); }
+  .dot.err { background: var(--bad); }
+  .status-bar.err { color: var(--bad); }
+
+  .grid-main {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .grid-main { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .stage {
+    position: relative;
+    background: #090d14;
+    aspect-ratio: 16 / 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .stage.dragover {
+    background: #0f1929;
+    outline: 2px dashed var(--accent);
+    outline-offset: -8px;
+  }
+  #feed {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: none;
+  }
+  .placeholder {
+    color: #9ca3af;
+    font-size: 0.88rem;
+    text-align: center;
+    padding: 24px;
+    pointer-events: none;
+  }
+  .placeholder .hint {
+    display: block;
+    font-size: 0.78rem;
+    color: #6b7280;
+    margin-top: 6px;
+  }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi .label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .kpi .val {
+    font-size: 1.45rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi.bad .val { color: var(--bad); }
+  .kpi.ok .val { color: var(--ok); }
+
+  .log-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .log-head h2 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+  }
+  .badge {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .table-wrap {
+    max-height: 440px;
+    overflow-y: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.76rem;
+  }
+  tr:last-child td { border-bottom: none; }
+  .pill-viol {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    font-weight: 500;
+    background: var(--bad-bg);
+    color: var(--bad);
+  }
+  .empty-row {
+    text-align: center;
+    color: var(--muted);
+    padding: 36px 16px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-group">
+      <h1>APD Safety Monitor</h1>
+      <p>Deteksi kepatuhan helm, masker, dan rompi — webcam, drag &amp; drop, atau upload berkas</p>
+    </div>
+    <div class="toolbar">
+      <select id="camSelect" aria-label="Pilih kamera">
+        <option value="">Memindai kamera...</option>
+      </select>
+      <button id="btnScan" title="Deteksi ulang kamera">Scan</button>
+      <button class="primary" id="btnStart">Mulai Webcam</button>
+      <span class="divider"></span>
+      <label class="btn-file">Upload Gambar <input type="file" id="imgFile" accept="image/*" hidden></label>
+      <label class="btn-file">Upload Video <input type="file" id="vidFile" accept="video/*" hidden></label>
+      <span class="divider"></span>
+      <button id="btnStop" disabled>Berhenti</button>
+      <button id="btnReset">Reset Log</button>
+    </div>
+  </header>
+
+  <div class="status-bar" id="statusBar">
+    <span class="dot" id="statusDot"></span>
+    <span id="msg">Memuat daftar kamera...</span>
+  </div>
+
+  <div class="grid-main">
+    <div>
+      <div class="card">
+        <div class="stage" id="stage">
+          <img id="feed" alt="Hasil deteksi APD">
+          <div class="placeholder" id="placeholder">
+            Pilih webcam atau seret &amp; lepas (drag &amp; drop) gambar / video ke sini
+            <span class="hint">Mendukung JPG, PNG, WEBP, MP4, AVI, MOV, MKV, WEBM</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="label">Total Pekerja</div><div class="val" id="k_workers">0</div></div>
+        <div class="kpi ok"><div class="label">Patuh</div><div class="val" id="k_ok">0</div></div>
+        <div class="kpi"><div class="label">Kepatuhan</div><div class="val" id="k_pct">—</div></div>
+        <div class="kpi bad"><div class="label">Tanpa Helm</div><div class="val" id="k_no_helmet">0</div></div>
+        <div class="kpi bad"><div class="label">Tanpa Masker</div><div class="val" id="k_no_mask">0</div></div>
+        <div class="kpi bad"><div class="label">Tanpa Rompi</div><div class="val" id="k_no_vest">0</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="log-head">
+        <h2>Log Pelanggaran</h2>
+        <span class="badge"><span id="total">0</span> tercatat</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Sumber</th>
+              <th>Pelanggaran</th>
+              <th>Conf</th>
+            </tr>
+          </thead>
+          <tbody id="log">
+            <tr><td colspan="4" class="empty-row">Belum ada pelanggaran tercatat.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const camSelect = $("camSelect");
+const stage = $("stage");
+const feed = $("feed");
+const placeholder = $("placeholder");
+const msg = $("msg");
+const statusBar = $("statusBar");
+const statusDot = $("statusDot");
+const btnStart = $("btnStart");
+const btnStop = $("btnStop");
+let polling = null;
+
+const LABEL_MAP = {
+  no_helmet: "Tanpa Helm",
+  no_mask: "Tanpa Masker",
+  no_vest: "Tanpa Rompi"
+};
+const IMG_EXT = [".jpg", ".jpeg", ".png", ".webp", ".bmp"];
+const VID_EXT = [".mp4", ".avi", ".mov", ".mkv", ".webm"];
+
+function setStatus(text, state = "idle") {
+  msg.textContent = text;
+  statusBar.className = "status-bar" + (state === "err" ? " err" : "");
+  statusDot.className = "dot" + (state === "live" ? " live" : state === "err" ? " err" : "");
+}
+
+function stopStream(statusText = "Dihentikan.") {
+  feed.removeAttribute("src");
+  feed.style.display = "none";
+  placeholder.style.display = "block";
+  btnStart.disabled = camSelect.options.length === 0 || !camSelect.value;
+  btnStop.disabled = true;
+  if (polling) {
+    clearInterval(polling);
+    polling = null;
+  }
+  setStatus(statusText, "idle");
+}
+
+function showFeed(srcUrl, statusText) {
+  feed.src = srcUrl;
+  feed.style.display = "block";
+  placeholder.style.display = "none";
+  btnStop.disabled = false;
+  setStatus(statusText, "live");
+  if (!polling) polling = setInterval(refresh, 1000);
+}
+
+async function loadCameras() {
+  stopStream("Memindai kamera...");
+  camSelect.innerHTML = '<option value="">Memindai kamera...</option>';
+  try {
+    const res = await fetch("/cameras");
+    const data = await res.json();
+    const cams = data.cameras || [];
+    camSelect.innerHTML = "";
+
+    if (!cams.length) {
+      camSelect.innerHTML = '<option value="">Tidak ada kamera terdeteksi</option>';
+      btnStart.disabled = true;
+      setStatus("Kamera tidak terdeteksi — Anda tetap bisa drag & drop atau upload gambar/video.", "idle");
+      return;
+    }
+
+    for (const c of cams) {
+      const opt = document.createElement("option");
+      opt.value = String(c.index);
+      opt.textContent = c.label;
+      camSelect.appendChild(opt);
+    }
+
+    const preferred = cams.find(c => c.index === data.default) || cams[0];
+    camSelect.value = String(preferred.index);
+    btnStart.disabled = false;
+    setStatus(`Siap · ${cams.length} kamera terdeteksi.`, "idle");
+  } catch (_) {
+    camSelect.innerHTML = '<option value="">Gagal memindai</option>';
+    btnStart.disabled = true;
+    setStatus("Gagal mengambil daftar kamera dari server.", "err");
+  }
+}
+
+async function startWebcam() {
+  const camIdx = camSelect.value;
+  if (camIdx === "") {
+    setStatus("Pilih kamera terlebih dahulu.", "err");
+    return;
+  }
+  const url = `/video_feed/webcam?camera_index=${encodeURIComponent(camIdx)}`;
+  stopStream(`Menyiapkan Kamera #${camIdx}...`);
+  btnStart.disabled = true;
+
+  try {
+    const probe = new AbortController();
+    const res = await fetch(url, { signal: probe.signal });
+    if (!res.ok) {
+      let detail = "Galat " + res.status;
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      btnStart.disabled = false;
+      setStatus(detail, "err");
+      return;
+    }
+    probe.abort();
+  } catch (e) {
+    if (e.name !== "AbortError") {
+      btnStart.disabled = false;
+      setStatus("Tidak dapat terhubung ke server.", "err");
+      return;
+    }
+  }
+
+  showFeed(`${url}&t=${Date.now()}`, `Kamera #${camIdx} aktif · deteksi real-time`);
+}
+
+async function processImageFile(f) {
+  stopStream(`Menganalisis gambar ${f.name}...`);
+  try {
+    const fd = new FormData();
+    fd.append("image_file", f);
+    const res = await fetch("/detect_image", { method: "POST", body: fd });
+    if (!res.ok) {
+      let detail = "Gagal memproses gambar.";
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      setStatus(detail, "err");
+      return;
+    }
+    const data = await res.json();
+    feed.src = "data:image/jpeg;base64," + data.image_b64;
+    feed.style.display = "block";
+    placeholder.style.display = "none";
+    btnStop.disabled = false;
+    setStatus(`Selesai menganalisis gambar: ${f.name}`, "idle");
+    await refresh();
+  } catch (_) {
+    setStatus("Gagal mengunggah atau memproses gambar.", "err");
+  }
+}
+
+async function processVideoFile(f) {
+  stopStream(`Mengunggah video ${f.name}...`);
+  try {
+    const fd = new FormData();
+    fd.append("video_file", f);
+    const res = await fetch("/upload_video", { method: "POST", body: fd });
+    if (!res.ok) {
+      let detail = "Gagal mengunggah video.";
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      setStatus(detail, "err");
+      return;
+    }
+    const { session_id } = await res.json();
+    showFeed(`/video_feed/upload?session_id=${encodeURIComponent(session_id)}`, `Memproses video: ${f.name}`);
+  } catch (_) {
+    setStatus("Gagal mengunggah video.", "err");
+  }
+}
+
+function handleDroppedFile(f) {
+  if (!f) return;
+  const name = (f.name || "").toLowerCase();
+  const isImg = f.type.startsWith("image/") || IMG_EXT.some(ext => name.endsWith(ext));
+  const isVid = f.type.startsWith("video/") || VID_EXT.some(ext => name.endsWith(ext));
+
+  if (isImg) {
+    processImageFile(f);
+  } else if (isVid) {
+    processVideoFile(f);
+  } else {
+    setStatus(`Format berkas "${f.name}" tidak didukung. Gunakan gambar atau video.`, "err");
+  }
+}
+
+["dragenter", "dragover"].forEach(evtName => {
+  stage.addEventListener(evtName, (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stage.classList.add("dragover");
+  });
+});
+
+["dragleave", "drop"].forEach(evtName => {
+  stage.addEventListener(evtName, (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stage.classList.remove("dragover");
+  });
+});
+
+stage.addEventListener("drop", (e) => {
+  const files = e.dataTransfer?.files;
+  if (files && files.length > 0) {
+    handleDroppedFile(files[0]);
+  }
+});
+
+async function refresh() {
+  try {
+    const res = await fetch("/stats");
+    const d = await res.json();
+    const s = d.stats;
+    $("k_workers").textContent = s.workers;
+    $("k_ok").textContent = s.ok;
+    $("k_no_helmet").textContent = s.no_helmet;
+    $("k_no_mask").textContent = s.no_mask;
+    $("k_no_vest").textContent = s.no_vest;
+    $("k_pct").textContent = s.workers ? Math.round(100 * s.ok / s.workers) + "%" : "—";
+    $("total").textContent = d.total_violations;
+
+    $("log").innerHTML = d.log.length
+      ? d.log.map(r => `
+          <tr>
+            <td>${r.waktu}</td>
+            <td>${r.sumber}</td>
+            <td><span class="pill-viol">${LABEL_MAP[r.pelanggaran] || r.pelanggaran}</span></td>
+            <td>${Number(r.confidence).toFixed(2)}</td>
+          </tr>
+        `).join("")
+      : '<tr><td colspan="4" class="empty-row">Belum ada pelanggaran tercatat.</td></tr>';
+  } catch (_) {}
+}
+
+$("btnScan").onclick = loadCameras;
+btnStart.onclick = startWebcam;
+btnStop.onclick = () => stopStream("Pemantauan dihentikan.");
+$("imgFile").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (f) await processImageFile(f);
+};
+$("vidFile").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (f) await processVideoFile(f);
+};
+$("btnReset").onclick = async () => {
+  await fetch("/reset_log", { method: "POST" });
+  refresh();
+};
+
+loadCameras();
+</script>
+</body>
+</html>
