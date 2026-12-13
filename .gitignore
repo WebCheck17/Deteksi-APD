@@ -23,9 +23,6 @@ refs/
 runs/
 test/
 
-*.pt
-!models/best.pt
-
 # Bobot Model & Artefak Besar
 *.pt
 *.pth
@@ -37,6 +34,7 @@ test/
 *.txt
 !requirements.txt
 !packages.txt
+!models/best.pt
 
 # Skrip Eksperimen / Utilitas Lokal (hapus baris yang ingin ikut di-push)
 01_audit_dataset.py
